@@ -1,0 +1,142 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: torchreid-full-pipeline-
+  annotations: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.23, pipelines.kubeflow.org/pipeline_compilation_time: '2025-12-19T14:10:16.551310',
+    pipelines.kubeflow.org/pipeline_spec: '{"description": "ETL \u2192 Training \u2192
+      Validation (Kubeflow v1)", "name": "torchreid-full-pipeline"}'}
+  labels: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.23}
+spec:
+  entrypoint: torchreid-full-pipeline
+  templates:
+  - name: extract-data
+    container:
+      command: [bash, -c, echo 'Extracting data...' && sleep 5]
+      image: python:3.10-slim
+      volumeMounts:
+      - {mountPath: /workspace, name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe}
+      - {mountPath: /workspace/authentication-dataset, name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f}
+      workingDir: /workspace/deep-person-reid
+    nodeSelector: {kubernetes.io/hostname: kubernetes-gpuworker1}
+    metadata:
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.23
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+      annotations: {pipelines.kubeflow.org/max_cache_staleness: P0D}
+    volumes:
+    - name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f
+      persistentVolumeClaim: {claimName: authentication-dataset}
+    - name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe
+      persistentVolumeClaim: {claimName: torch-reid-workspace}
+  - name: load-data
+    container:
+      command: [bash, -c, echo 'Loading data...' && sleep 5]
+      image: python:3.10-slim
+      volumeMounts:
+      - {mountPath: /workspace, name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe}
+      - {mountPath: /workspace/authentication-dataset, name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f}
+      workingDir: /workspace/deep-person-reid
+    nodeSelector: {kubernetes.io/hostname: kubernetes-gpuworker1}
+    metadata:
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.23
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+      annotations: {pipelines.kubeflow.org/max_cache_staleness: P0D}
+    volumes:
+    - name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f
+      persistentVolumeClaim: {claimName: authentication-dataset}
+    - name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe
+      persistentVolumeClaim: {claimName: torch-reid-workspace}
+  - name: torchreid-full-pipeline
+    dag:
+      tasks:
+      - {name: extract-data, template: extract-data}
+      - name: load-data
+        template: load-data
+        dependencies: [transform-data]
+      - name: torchreid-train
+        template: torchreid-train
+        dependencies: [load-data]
+      - name: torchreid-validate
+        template: torchreid-validate
+        dependencies: [torchreid-train]
+      - name: transform-data
+        template: transform-data
+        dependencies: [extract-data]
+  - name: torchreid-train
+    container:
+      command: [bash, -c, python main.py]
+      image: nexus-repository.basir.local:12004/codeserver_torch_reid:1.9.2
+      resources:
+        limits: {nvidia.com/gpu: 1, memory: 12Gi}
+        requests: {memory: 12Gi}
+      volumeMounts:
+      - {mountPath: /workspace, name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe}
+      - {mountPath: /workspace/authentication-dataset, name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f}
+      - {mountPath: /dev/shm, name: dshm}
+      workingDir: /workspace/deep-person-reid
+    nodeSelector: {kubernetes.io/hostname: kubernetes-gpuworker1}
+    metadata:
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.23
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+      annotations: {pipelines.kubeflow.org/max_cache_staleness: P0D}
+    volumes:
+    - emptyDir: {medium: Memory, sizeLimit: 12Gi}
+      name: dshm
+    - name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f
+      persistentVolumeClaim: {claimName: authentication-dataset}
+    - name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe
+      persistentVolumeClaim: {claimName: torch-reid-workspace}
+  - name: torchreid-validate
+    container:
+      command: [bash, -c, python test.py]
+      image: nexus-repository.basir.local:12004/codeserver_torch_reid:1.9.2
+      resources:
+        limits: {nvidia.com/gpu: 1, memory: 12Gi}
+        requests: {memory: 12Gi}
+      volumeMounts:
+      - {mountPath: /workspace, name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe}
+      - {mountPath: /workspace/authentication-dataset, name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f}
+      - {mountPath: /dev/shm, name: dshm}
+      workingDir: /workspace/deep-person-reid
+    nodeSelector: {kubernetes.io/hostname: kubernetes-gpuworker1}
+    metadata:
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.23
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+      annotations: {pipelines.kubeflow.org/max_cache_staleness: P0D}
+    volumes:
+    - emptyDir: {medium: Memory, sizeLimit: 12Gi}
+      name: dshm
+    - name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f
+      persistentVolumeClaim: {claimName: authentication-dataset}
+    - name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe
+      persistentVolumeClaim: {claimName: torch-reid-workspace}
+  - name: transform-data
+    container:
+      command: [bash, -c, echo 'Transforming data...' && sleep 5]
+      image: python:3.10-slim
+      volumeMounts:
+      - {mountPath: /workspace, name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe}
+      - {mountPath: /workspace/authentication-dataset, name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f}
+      workingDir: /workspace/deep-person-reid
+    nodeSelector: {kubernetes.io/hostname: kubernetes-gpuworker1}
+    metadata:
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.23
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+      annotations: {pipelines.kubeflow.org/max_cache_staleness: P0D}
+    volumes:
+    - name: pvolume-14d88c55fa7b540f915f7a1a5064c802c8b7c833e0db92e93a10d0f
+      persistentVolumeClaim: {claimName: authentication-dataset}
+    - name: pvolume-e3a21ff9a6cac6d6f4338e0bce6efeb623cf9b0c702135f89416dfe
+      persistentVolumeClaim: {claimName: torch-reid-workspace}
+  arguments:
+    parameters: []
+  serviceAccountName: pipeline-runner

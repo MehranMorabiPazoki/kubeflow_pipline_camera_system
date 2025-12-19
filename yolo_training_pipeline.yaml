@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: yolo11l-pose-training-
+  annotations: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.23, pipelines.kubeflow.org/pipeline_compilation_time: '2025-12-18T22:57:49.838210',
+    pipelines.kubeflow.org/pipeline_spec: '{"description": "YOLO11L Pose training
+      with 12Gi /dev/shm (KFP v1)", "name": "yolo11l-pose-training"}'}
+  labels: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.23}
+spec:
+  entrypoint: yolo11l-pose-training
+  templates:
+  - name: yolo-train
+    container:
+      command: [python, train.py]
+      image: nexus-repository.basir.local:12005/yolo-pytorch-training
+      resources:
+        limits: {nvidia.com/gpu: 1, memory: 12Gi}
+        requests: {memory: 12Gi}
+      volumeMounts:
+      - {mountPath: /workspace, name: pvolume-c29025c364bc35afc11f77e53cafb48342adaf99cdb201ae32c5b7b}
+      - {mountPath: /dev/shm, name: dshm}
+      workingDir: /workspace/yolo
+    nodeSelector: {kubernetes.io/hostname: kubernetes-gpuworker1}
+    metadata:
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.23
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+    volumes:
+    - emptyDir: {medium: Memory}
+      name: dshm
+    - name: pvolume-c29025c364bc35afc11f77e53cafb48342adaf99cdb201ae32c5b7b
+      persistentVolumeClaim: {claimName: ultralytics-workspace}
+  - name: yolo11l-pose-training
+    dag:
+      tasks:
+      - {name: yolo-train, template: yolo-train}
+  arguments:
+    parameters: []
+  serviceAccountName: pipeline-runner

@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: list-coco-pvc-
+  annotations: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.23, pipelines.kubeflow.org/pipeline_compilation_time: '2025-12-18T15:52:20.940226',
+    pipelines.kubeflow.org/pipeline_spec: '{"description": "Mount PVC and list files",
+      "name": "list-coco-pvc"}'}
+  labels: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.23}
+spec:
+  entrypoint: list-coco-pvc
+  templates:
+  - name: list-coco-pvc
+    dag:
+      tasks:
+      - {name: list-dir-op, template: list-dir-op}
+  - name: list-dir-op
+    container:
+      args: ['echo ''Listing contents of mounted volume:''; ls -lah /mnt/coco || echo
+          ''Directory not found''']
+      command: [sh, -c]
+      image: python:3.10-slim
+      volumeMounts:
+      - {mountPath: /mnt/coco, name: pvolume-b00f8af7909615aa236ac93eba6c7b41839356c2261049de3f7b197}
+    nodeSelector: {kubernetes.io/hostname: kubernetes-gpuworker1}
+    metadata:
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.23
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+    volumes:
+    - name: pvolume-b00f8af7909615aa236ac93eba6c7b41839356c2261049de3f7b197
+      persistentVolumeClaim: {claimName: coco-dataset}
+  arguments:
+    parameters: []
+  serviceAccountName: pipeline-runner
